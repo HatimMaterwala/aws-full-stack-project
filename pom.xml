@@ -12,15 +12,14 @@
     </parent>
 
     <groupId>org.amigoscode</groupId>
-    <artifactId>amigoscode-api</artifactId>
+    <artifactId>aws-fsp</artifactId>
     <version>1.0-SNAPSHOT</version>
 
     <properties>
         <maven.compiler.source>17</maven.compiler.source>
         <maven.compiler.target>17</maven.compiler.target>
-        <docker.username>amigoscode</docker.username>
-        <docker.image.name>amigoscode-api</docker.image.name>
-        <docker.image.tag/>
+        <docker.username>hypnodox</docker.username>
+        <docker.image.name>aws-fsp-api</docker.image.name>
         <jsonwebtoken.version>0.11.5</jsonwebtoken.version>
         <aws.java.sdk.version>2.61.4</aws.java.sdk.version>
         <httpclient5.version>5.6.4</httpclient5.version>
@@ -234,7 +233,7 @@
                         </platforms>
                     </from>
                     <to>
-                        <image>docker.io/${docker.username}/${docker.image.name}:${docker.image.tag}</image>
+                        <image>docker.io/${docker.username}/${docker.image.name}:latest</image>
                         <tags>
                             <tag>latest</tag>
                         </tags>
@@ -243,5 +242,4 @@
             </plugin>
         </plugins>
     </build>
-
 </project>

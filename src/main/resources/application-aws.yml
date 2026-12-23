@@ -1,0 +1,5 @@
+spring:
+  datasource:
+    url: jdbc-secretsmanager:postgresql://localhost:5332/customer
+    username: local/full-stack/postgres
+    driver-class-name: com.amazonaws.secretsmanager.sql.AWSSecretsManagerPostgreSQLDriver

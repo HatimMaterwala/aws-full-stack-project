@@ -26,11 +26,8 @@ public class Main {
     @Bean
     CommandLineRunner runner(
             CustomerRepository customerRepository,
-            PasswordEncoder passwordEncoder, S3Service s3Service) {
+            PasswordEncoder passwordEncoder) {
         return args -> {
-//            s3Service.putObject("project-profile-images-961765764417-ca-central-1-an","foo","Hello World".getBytes());
-//            System.out.println(new String(s3Service.getObject("project-profile-images-961765764417-ca-central-1-an","foo")));
-
             var faker = new Faker();
             Random random = new Random();
             Name name = faker.name();

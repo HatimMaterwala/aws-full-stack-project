@@ -1,0 +1,6 @@
+spring:
+  datasource:
+    url: jdbc-secretsmanager:postgresql://aws-fsp-db.ch4wee6qcu1r.ca-central-1.rds.amazonaws.com:5432/customer
+    username: "arn:aws:secretsmanager:ca-central-1:961765764417:secret:rds!db-a0580893-a0f4-48bc-ab6e-7d55a123a962-8Nzqx5"
+    password: not-used
+    driver-class-name: com.amazonaws.secretsmanager.sql.AWSSecretsManagerPostgreSQLDriver

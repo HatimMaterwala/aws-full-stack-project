@@ -60,6 +60,14 @@ public class Customer implements UserDetails {
     )
     private String password;
 
+    // Every new customer starts as a normal USER.
+    // The signup form has no role field, so nobody can make themselves an admin.
+    @Column(
+            nullable = false
+    )
+    @Enumerated(EnumType.STRING)
+    private Role role = Role.USER;
+
     public Customer() {
     }
 
@@ -153,6 +161,14 @@ public class Customer implements UserDetails {
         this.gender = gender;
     }
 
+    public Role getRole() {
+        return role;
+    }
+
+    public void setRole(Role role) {
+        this.role = role;
+    }
+
     @Override
     public boolean equals(Object o) {
         if (this == o) return true;
@@ -179,7 +195,8 @@ public class Customer implements UserDetails {
 
     @Override
     public Collection<? extends GrantedAuthority> getAuthorities() {
-        return List.of(new SimpleGrantedAuthority("ROLE_USER"));
+        // Spring Security wants "ROLE_" in front: USER -> ROLE_USER, ADMIN -> ROLE_ADMIN
+        return List.of(new SimpleGrantedAuthority("ROLE_" + role.name()));
     }
 
     @Override

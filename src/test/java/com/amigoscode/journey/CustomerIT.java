@@ -8,6 +8,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.MediaType;
+import org.springframework.http.client.MultipartBodyBuilder;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import reactor.core.publisher.Mono;
 
@@ -24,6 +25,9 @@ public class CustomerIT {
 
     @Autowired
     private WebTestClient webTestClient;
+
+    @Autowired
+    private CustomerRepository customerRepository;
 
     private static final Random RANDOM = new Random();
     private static final String CUSTOMER_PATH = "/api/v1/customers";
@@ -56,26 +60,9 @@ public class CustomerIT {
                 .get(AUTHORIZATION)
                 .get(0);
 
-        // get all customers
-        List<CustomerDTO> allCustomers = webTestClient.get()
-                .uri(CUSTOMER_PATH)
-                .accept(MediaType.APPLICATION_JSON)
-                .header(AUTHORIZATION, String.format("Bearer %s", jwtToken))
-                .exchange()
-                .expectStatus()
-                .isOk()
-                .expectBodyList(new ParameterizedTypeReference<CustomerDTO>() {
-                })
-                .returnResult()
-                .getResponseBody();
+        int id = getMyId(jwtToken);
 
-        int id = allCustomers.stream()
-                .filter(customer -> customer.email().equals(email))
-                .map(CustomerDTO::id)
-                .findFirst()
-                .orElseThrow();
-
-        // make sure that customer is present
+        // a new customer is always a normal user
         CustomerDTO expectedCustomer = new CustomerDTO(
                 id,
                 name,
@@ -86,8 +73,6 @@ public class CustomerIT {
                 email,
                 null
         );
-
-        assertThat(allCustomers).contains(expectedCustomer);
 
         // get customer by id
         webTestClient.get()
@@ -145,6 +130,9 @@ public class CustomerIT {
                 .getResponseHeaders()
                 .get(AUTHORIZATION)
                 .get(0);
+
+        // customer 2 is an admin, so they are allowed to see and delete customer 1
+        makeAdmin(email + ".uk");
 
         // get all customers
         List<CustomerDTO> allCustomers = webTestClient.get()
@@ -215,25 +203,7 @@ public class CustomerIT {
                 .get(AUTHORIZATION)
                 .get(0);
 
-        // get all customers
-        List<CustomerDTO> allCustomers = webTestClient.get()
-                .uri(CUSTOMER_PATH)
-                .accept(MediaType.APPLICATION_JSON)
-                .header(AUTHORIZATION, String.format("Bearer %s", jwtToken))
-                .exchange()
-                .expectStatus()
-                .isOk()
-                .expectBodyList(new ParameterizedTypeReference<CustomerDTO>() {
-                })
-                .returnResult()
-                .getResponseBody();
-
-
-        int id = allCustomers.stream()
-                .filter(customer -> customer.email().equals(email))
-                .map(CustomerDTO::id)
-                .findFirst()
-                .orElseThrow();
+        int id = getMyId(jwtToken);
 
         // update customer
 
@@ -291,19 +261,7 @@ public class CustomerIT {
                 .getResponseHeaders()
                 .getFirst(AUTHORIZATION);
 
-        int id = webTestClient.get()
-                .uri(CUSTOMER_PATH)
-                .header(AUTHORIZATION, String.format("Bearer %s", jwtToken))
-                .exchange()
-                .expectBodyList(new ParameterizedTypeReference<CustomerDTO>() {
-                })
-                .returnResult()
-                .getResponseBody()
-                .stream()
-                .filter(customer -> customer.email().equals(email))
-                .map(CustomerDTO::id)
-                .findFirst()
-                .orElseThrow();
+        int id = getMyId(jwtToken);
 
         // no token: the door is closed
         webTestClient.get()
@@ -319,5 +277,117 @@ public class CustomerIT {
                 .exchange()
                 .expectStatus()
                 .isNotFound();
+    }
+
+    @Test
+    void normalUserCannotTouchOtherCustomers() {
+        String victimToken = register("victim-" + UUID.randomUUID() + "@example.com");
+        int victimId = getMyId(victimToken);
+        String bearer = "Bearer " + register("nosy-" + UUID.randomUUID() + "@example.com");
+
+        // see everyone
+        webTestClient.get().uri(CUSTOMER_PATH)
+                .header(AUTHORIZATION, bearer)
+                .exchange().expectStatus().isForbidden();
+
+        // read
+        webTestClient.get().uri(CUSTOMER_PATH + "/{id}", victimId)
+                .header(AUTHORIZATION, bearer)
+                .exchange().expectStatus().isForbidden();
+
+        // change
+        webTestClient.put().uri(CUSTOMER_PATH + "/{id}", victimId)
+                .header(AUTHORIZATION, bearer)
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(new CustomerUpdateRequest("Hacked", null, null))
+                .exchange().expectStatus().isForbidden();
+
+        // delete
+        webTestClient.delete().uri(CUSTOMER_PATH + "/{id}", victimId)
+                .header(AUTHORIZATION, bearer)
+                .exchange().expectStatus().isForbidden();
+
+        // see the photo
+        webTestClient.get().uri(CUSTOMER_PATH + "/{id}/profile-image", victimId)
+                .header(AUTHORIZATION, bearer)
+                .exchange().expectStatus().isForbidden();
+
+        // replace the photo
+        MultipartBodyBuilder form = new MultipartBodyBuilder();
+        form.part("file", "fake photo".getBytes()).filename("photo.png");
+        webTestClient.post().uri(CUSTOMER_PATH + "/{id}/profile-image", victimId)
+                .header(AUTHORIZATION, bearer)
+                .bodyValue(form.build())
+                .exchange().expectStatus().isForbidden();
+
+        // the victim is still there and nothing changed
+        webTestClient.get().uri(CUSTOMER_PATH + "/me")
+                .header(AUTHORIZATION, "Bearer " + victimToken)
+                .exchange().expectStatus().isOk()
+                .expectBody().jsonPath("$.name").isEqualTo("Test User");
+    }
+
+    @Test
+    void userCanDeleteTheirOwnAccount() {
+        String bearer = "Bearer " + register("bye-" + UUID.randomUUID() + "@example.com");
+        int id = getMyId(bearer.substring(7));
+
+        webTestClient.delete().uri(CUSTOMER_PATH + "/{id}", id)
+                .header(AUTHORIZATION, bearer)
+                .exchange().expectStatus().isOk();
+
+        assertThat(customerRepository.existsCustomerById(id)).isFalse();
+    }
+
+    @Test
+    void signupCannotChooseTheAdminRole() {
+        String email = "sneaky-" + UUID.randomUUID() + "@example.com";
+
+        // someone adds "role": "ADMIN" to the request by hand
+        webTestClient.post().uri(CUSTOMER_PATH)
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue("""
+                        {"name": "Sneaky", "email": "%s", "password": "password",
+                         "age": 30, "gender": "MALE", "role": "ADMIN"}
+                        """.formatted(email))
+                .exchange().expectStatus().isOk();
+
+        assertThat(customerRepository.findCustomerByEmail(email).orElseThrow().getRole())
+                .isEqualTo(Role.USER);
+    }
+
+    // Signs up a new customer and gives back their token
+    private String register(String email) {
+        return webTestClient.post()
+                .uri(CUSTOMER_PATH)
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(new CustomerRegistrationRequest(
+                        "Test User", email, "password", 30, Gender.FEMALE))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .returnResult(Void.class)
+                .getResponseHeaders()
+                .getFirst(AUTHORIZATION);
+    }
+
+    private int getMyId(String jwtToken) {
+        return webTestClient.get()
+                .uri(CUSTOMER_PATH + "/me")
+                .header(AUTHORIZATION, "Bearer " + jwtToken)
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody(CustomerDTO.class)
+                .returnResult()
+                .getResponseBody()
+                .id();
+    }
+
+    // The API has no "make me admin" button, so the test changes the database directly
+    private void makeAdmin(String email) {
+        Customer customer = customerRepository.findCustomerByEmail(email).orElseThrow();
+        customer.setRole(Role.ADMIN);
+        customerRepository.save(customer);
     }
 }

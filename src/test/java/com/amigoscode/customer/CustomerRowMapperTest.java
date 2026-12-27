@@ -22,6 +22,7 @@ class CustomerRowMapperTest {
         when(resultSet.getString("name")).thenReturn("Jamila");
         when(resultSet.getString("email")).thenReturn("jamila@gmail.com");
         when(resultSet.getString("gender")).thenReturn("FEMALE");
+        when(resultSet.getString("role")).thenReturn("ADMIN");
 
         // When
         Customer actual = customerRowMapper.mapRow(resultSet, 1);
@@ -31,5 +32,6 @@ class CustomerRowMapperTest {
                 1, "Jamila", "jamila@gmail.com", "password", 19,
                 Gender.FEMALE);
         assertThat(actual).isEqualTo(expected);
+        assertThat(actual.getRole()).isEqualTo(Role.ADMIN);
     }
 }

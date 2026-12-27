@@ -11,12 +11,16 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
+import java.time.Duration;
 import java.util.List;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
 @Service
 public class CustomerService {
+
+    // How long a photo link works. Short, so a leaked link is only useful for a few minutes.
+    private static final Duration PROFILE_IMAGE_LINK_DURATION = Duration.ofMinutes(10);
 
     private final CustomerDao customerDao;
     private final CustomerDTOMapper customerDTOMapper;
@@ -119,19 +123,32 @@ public class CustomerService {
         customerDao.updateCustomer(customer);
     }
 
-    public byte[] getCustomerProfileImage(Integer customerId){
-        Customer customer = customerDao.selectCustomerById(customerId).
-                orElseThrow(() -> new ResourceNotFoundException
-                        ("customer with id [%s] not found".formatted(customerId)));
+    /**
+     * Gives back a temporary link to the customer's photo.
+     *
+     * Before: S3 -> our server -> browser (our server carried every photo).
+     * Now:    S3 -> browser             (our server only hands out the link).
+     */
+    public ProfileImageLink getCustomerProfileImageLink(Integer customerId) {
+        Customer customer = customerDao.selectCustomerById(customerId)
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "customer with id [%s] not found".formatted(customerId)
+                ));
 
-            if(customer.getProfileImageId() == null) {
-                throw new ResourceNotFoundException("Profile Image Not Found !!");
-            }
+        // This customer never uploaded a photo, so there is nothing to link to
+        if (customer.getProfileImageId() == null) {
+            throw new ResourceNotFoundException(
+                    "customer with id [%s] has no profile image".formatted(customerId)
+            );
+        }
 
-            return s3Service.getObject(s3Buckets.getCustomer(),
-                "profile-images/%s/%s".formatted(customerId,
-                        customer.getProfileImageId()));
+        String url = s3Service.createTemporaryLink(
+                s3Buckets.getCustomer(),
+                profileImageKey(customerId, customer.getProfileImageId()),
+                PROFILE_IMAGE_LINK_DURATION
+        );
 
+        return new ProfileImageLink(url, PROFILE_IMAGE_LINK_DURATION.toSeconds());
     }
 
     public void uploadCustomerProfileImage(Integer customerId, MultipartFile file) {
@@ -144,12 +161,18 @@ public class CustomerService {
         String profileImageId = UUID.randomUUID().toString();
         try {
             s3Service.putObject(s3Buckets.getCustomer(),
-                    "profile-images/%s/%s".formatted(customerId,profileImageId),file.getBytes());
+                    profileImageKey(customerId, profileImageId), file.getBytes());
         } catch (IOException e) {
             throw new RuntimeException(e);
         }
 
         customerDao.updateCustomerProfileImageId(profileImageId,customerId);
+    }
+
+    // The "address" of a photo inside the bucket.
+    // Upload and download both use this method, so they can never disagree.
+    private static String profileImageKey(Integer customerId, String profileImageId) {
+        return "profile-images/%s/%s".formatted(customerId, profileImageId);
     }
 }
 

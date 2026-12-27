@@ -16,6 +16,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.web.multipart.MultipartFile;
 import java.io.IOException;
+import java.time.Duration;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -400,7 +401,7 @@ class CustomerServiceTest {
     }
 
     @Test
-    void canDownloadProfileImage() {
+    void canGetProfileImageLink() {
         // Given
         int customerId = 10;
         String profileImageId = "2222";
@@ -413,21 +414,22 @@ class CustomerServiceTest {
         String bucket = "customer-bucket";
         when(s3Buckets.getCustomer()).thenReturn(bucket);
 
-        byte[] expectedImage = "image".getBytes();
-        when(s3Service.getObject(
+        String url = "https://temporary-link";
+        when(s3Service.createTemporaryLink(
                 bucket,
-                "profile-images/%s/%s".formatted(customerId, profileImageId))
-        ).thenReturn(expectedImage);
+                "profile-images/%s/%s".formatted(customerId, profileImageId),
+                Duration.ofMinutes(10))
+        ).thenReturn(url);
 
         // When
-        byte[] actualImage = underTest.getCustomerProfileImage(customerId);
+        ProfileImageLink actual = underTest.getCustomerProfileImageLink(customerId);
 
         // Then
-        assertThat(actualImage).isEqualTo(expectedImage);
+        assertThat(actual).isEqualTo(new ProfileImageLink(url, 600));
     }
 
     @Test
-    void cannotDownloadWhenNoProfileImage() {
+    void cannotGetProfileImageLinkWhenNoProfileImage() {
         // Given
         int customerId = 10;
         Customer customer = new Customer(
@@ -437,7 +439,7 @@ class CustomerServiceTest {
         when(customerDao.selectCustomerById(customerId)).thenReturn(Optional.of(customer));
 
         // When + Then
-        assertThatThrownBy(() -> underTest.getCustomerProfileImage(customerId))
+        assertThatThrownBy(() -> underTest.getCustomerProfileImageLink(customerId))
                 .isInstanceOf(ResourceNotFoundException.class);
 
         verifyNoInteractions(s3Buckets);
@@ -445,13 +447,13 @@ class CustomerServiceTest {
     }
 
     @Test
-    void cannotDownloadProfileImageWhenCustomerDoesNotExist() {
+    void cannotGetProfileImageLinkWhenCustomerDoesNotExist() {
         // Given
         int customerId = 10;
         when(customerDao.selectCustomerById(customerId)).thenReturn(Optional.empty());
 
         // When + Then
-        assertThatThrownBy(() -> underTest.getCustomerProfileImage(customerId))
+        assertThatThrownBy(() -> underTest.getCustomerProfileImageLink(customerId))
                 .isInstanceOf(ResourceNotFoundException.class)
                 .hasMessage("customer with id [" + customerId + "] not found");
 

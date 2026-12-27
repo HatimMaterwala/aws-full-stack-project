@@ -272,4 +272,52 @@ public class CustomerIT {
 
         assertThat(updatedCustomer).isEqualTo(expected);
     }
+
+    @Test
+    void profileImageLinkNeedsLogin() {
+        // create a customer and keep their token
+        String email = "photo-" + UUID.randomUUID() + "@example.com";
+        CustomerRegistrationRequest request = new CustomerRegistrationRequest(
+                "Photo Test", email, "password", 30, Gender.FEMALE
+        );
+        String jwtToken = webTestClient.post()
+                .uri(CUSTOMER_PATH)
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(Mono.just(request), CustomerRegistrationRequest.class)
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .returnResult(Void.class)
+                .getResponseHeaders()
+                .getFirst(AUTHORIZATION);
+
+        int id = webTestClient.get()
+                .uri(CUSTOMER_PATH)
+                .header(AUTHORIZATION, String.format("Bearer %s", jwtToken))
+                .exchange()
+                .expectBodyList(new ParameterizedTypeReference<CustomerDTO>() {
+                })
+                .returnResult()
+                .getResponseBody()
+                .stream()
+                .filter(customer -> customer.email().equals(email))
+                .map(CustomerDTO::id)
+                .findFirst()
+                .orElseThrow();
+
+        // no token: the door is closed
+        webTestClient.get()
+                .uri(CUSTOMER_PATH + "/{id}/profile-image", id)
+                .exchange()
+                .expectStatus()
+                .isForbidden();
+
+        // with a token we get in. This customer has no photo yet, so 404 is correct.
+        webTestClient.get()
+                .uri(CUSTOMER_PATH + "/{id}/profile-image", id)
+                .header(AUTHORIZATION, String.format("Bearer %s", jwtToken))
+                .exchange()
+                .expectStatus()
+                .isNotFound();
+    }
 }

@@ -67,11 +67,11 @@ public class CustomerController {
         customerService.uploadCustomerProfileImage(customerId,file);
     }
 
-    @GetMapping(
-            value = "/{customerId}/profile-image",
-            produces = MediaType.IMAGE_JPEG_VALUE
-    )
-    public byte[] getProfileImage(@PathVariable("customerId") Integer customerId){
-        return customerService.getCustomerProfileImage(customerId);
+    // Returns a temporary link to the photo, as JSON.
+    // You must be logged in: SecurityFilterChainConfig no longer lets this one through for free.
+    @GetMapping("/{customerId}/profile-image")
+    public ProfileImageLink getProfileImageLink(
+            @PathVariable("customerId") Integer customerId) {
+        return customerService.getCustomerProfileImageLink(customerId);
     }
 }

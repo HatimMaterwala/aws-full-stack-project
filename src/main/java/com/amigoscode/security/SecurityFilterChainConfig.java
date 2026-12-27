@@ -42,11 +42,11 @@ public class SecurityFilterChainConfig {
                         "/api/v1/auth/login"
                 )
                 .permitAll()
-                .requestMatchers(
-                        HttpMethod.GET,
-                        "/ping",
-                        "/api/v1/customers/*/profile-image"
-                )
+                // Only /ping is open here.
+                // "/api/v1/customers/*/profile-image" used to be open too, so anyone could
+                // try id 1, 2, 3... and see every photo without logging in.
+                // That bug has a name: IDOR (Insecure Direct Object Reference).
+                .requestMatchers(HttpMethod.GET, "/ping")
                 .permitAll()
                 .requestMatchers(HttpMethod.GET, "/actuator/**")
                 .permitAll()

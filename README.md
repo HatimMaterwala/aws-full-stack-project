@@ -130,8 +130,3 @@ Run every test with `mvn verify`. PostgreSQL and Docker must be running.
 - Email verification at signup
 - A staging environment with a manual approval before production
 - HTTPS between CloudFront and the API
-
-## Credits
-
-Started from the [Amigoscode](https://github.com/amigoscode/full-stack-professional) full-stack course code (customer CRUD and JWT login).
-I built the S3 photos, Secrets Manager setup, AWS environment and deployment pipeline from there.

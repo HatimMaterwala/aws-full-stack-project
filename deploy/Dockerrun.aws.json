@@ -1,0 +1,8 @@
+{
+  "AWSEBDockerrunVersion": "1",
+  "Image": {
+    "Name": "961765764417.dkr.ecr.ca-central-1.amazonaws.com/100k-projects/aws-fsp:0.2.0",
+    "Update": "true"
+  },
+  "Ports": [{ "ContainerPort": 8080 }]
+}

@@ -9,7 +9,7 @@ import java.util.Optional;
 @Repository("list")
 public class CustomerListDataAccessService implements CustomerDao {
 
-    // db
+    //db
     private static final List<Customer> customers;
 
     static {

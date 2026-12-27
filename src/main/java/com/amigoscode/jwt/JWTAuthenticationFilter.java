@@ -13,6 +13,7 @@ import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.web.authentication.WebAuthenticationDetailsSource;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
+import io.jsonwebtoken.JwtException;
 
 import java.io.IOException;
 
@@ -42,7 +43,14 @@ public class JWTAuthenticationFilter extends OncePerRequestFilter {
         }
 
         String jwt = authHeader.substring(7);
-        String subject = jwtUtil.getSubject(jwt);
+        String subject;
+
+        try{
+             subject = jwtUtil.getSubject(jwt);
+        }catch (JwtException e){
+            filterChain.doFilter(request,response);
+            return;
+        }
 
         if (subject != null &&
                 SecurityContextHolder.getContext().getAuthentication() == null) {

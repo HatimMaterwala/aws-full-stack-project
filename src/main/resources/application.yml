@@ -9,6 +9,9 @@ aws:
     bucket:
       customer: project-profile-images-961765764417-ca-central-1-an
 
+jwt:
+  secret: ${JWT_SECRET}
+
 cors:
   allowed-origins: "*"
   allowed-methods: "*"

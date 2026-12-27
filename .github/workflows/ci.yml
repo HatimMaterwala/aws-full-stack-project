@@ -39,3 +39,66 @@ jobs:
           SPRING_DATASOURCE_USERNAME: hypnodox
           DB_PASSWORD: password
           AWS_REGION: ca-central-1
+
+  deploy:
+    needs: build
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    concurrency: deploy-production
+    permissions:
+      id-token: write
+      contents: read
+    env:
+      AWS_REGION: ca-central-1
+      IMAGE: 961765764417.dkr.ecr.ca-central-1.amazonaws.com/100k-projects/aws-fsp
+      EB_BUCKET: elasticbeanstalk-ca-central-1-961765764417
+      EB_APP: aws-fsp
+      EB_ENV: aws-fsp-env
+      APP_URL: http://aws-fsp-env.eba-iwpwbguz.ca-central-1.elasticbeanstalk.com
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+          cache: 'maven'
+
+      - name: Pick a version name
+        run: echo "VERSION=${GITHUB_RUN_NUMBER}.${GITHUB_RUN_ATTEMPT}-${GITHUB_SHA::7}" >> "$GITHUB_ENV"
+
+      - name: Get temporary AWS keys
+        uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: arn:aws:iam::961765764417:role/aws-fsp-github-deploy
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Log in to ECR
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Build and push the image
+        run: mvn -ntp -B compile jib:build -Djib.to.image=$IMAGE:$VERSION -Djib.from.platforms=linux/amd64
+
+      - name: Write the note and zip it
+        run: |
+          cd deploy
+          jq --arg image "$IMAGE:$VERSION" '.Image.Name = $image' Dockerrun.aws.json > new.json
+          mv new.json Dockerrun.aws.json
+          zip -r app.zip Dockerrun.aws.json .platform
+
+      - name: Deploy to Elastic Beanstalk
+        run: |
+          aws s3 cp deploy/app.zip "s3://$EB_BUCKET/aws-fsp/$VERSION.zip"
+          aws elasticbeanstalk create-application-version --application-name "$EB_APP" \
+            --version-label "$VERSION" --source-bundle "S3Bucket=$EB_BUCKET,S3Key=aws-fsp/$VERSION.zip"
+          aws elasticbeanstalk update-environment --environment-name "$EB_ENV" --version-label "$VERSION"
+          aws elasticbeanstalk wait environment-updated --environment-names "$EB_ENV"
+
+      - name: Check the new version is really live
+        run: |
+          LIVE=$(aws elasticbeanstalk describe-environments --environment-names "$EB_ENV" \
+            --query 'Environments[0].VersionLabel' --output text)
+          echo "Wanted $VERSION, live is $LIVE"
+          test "$LIVE" = "$VERSION"
+          curl --fail --retry 5 --retry-delay 10 --retry-all-errors "$APP_URL/ping"
